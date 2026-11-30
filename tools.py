@@ -2,28 +2,28 @@ import requests
 import os
 from dotenv import load_dotenv
 
-YEAR = 2026
+YEAR = 2025
 
 load_dotenv()
 
-def print_execution_time(execution_time):
-    print_string = ""
+def format_time(execution_time):
+    formatted_time = ""
 
     minutes = int(execution_time / 60)
     if minutes > 0:
-        print_string += f"{minutes}m "
+        formatted_time += f"{minutes}m "
         execution_time -= minutes*60
 
     seconds = int(execution_time)
     if seconds > 0:
-        print_string += f"{seconds}s "
+        formatted_time += f"{seconds}s "
         execution_time -= seconds
 
     milliseconds = int(round(execution_time * 1000, 0))
-    if milliseconds > 0 or not print_string:
-        print_string += f"{milliseconds}ms"
+    if milliseconds > 0 or not formatted_time:
+        formatted_time += f"{milliseconds}ms"
 
-    print(f"Execution time: {print_string}")
+    return formatted_time
 
 def download_input(day):
     # Inspired from https://gist.github.com/felipedavi/41d08d57a9c026d4d5910897288002d3
