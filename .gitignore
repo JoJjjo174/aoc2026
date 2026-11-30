@@ -1,4 +1,4 @@
-**/input.txt
-**/test-input.txt
-**/test-input-2.txt
 .venv
+.env
+inputs
+__pycache__
