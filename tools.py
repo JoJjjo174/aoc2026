@@ -2,7 +2,7 @@ import requests
 import os
 from dotenv import load_dotenv
 
-YEAR = 2025
+YEAR = 2026
 
 load_dotenv()
 
