@@ -15,9 +15,9 @@ def process_data(data):
     return data
 
 def part1(data):
-    return None
+    return data, None
 
-def part2(data):
+def part2(data, data1):
     return None
 
 # -----------------------------------------------------------------------------------------
@@ -38,11 +38,12 @@ if __name__ == "__main__":
 
     start = time.perf_counter()
 
-    print(f"First part result: {part1(data)}")
+    data1, result1 = part1(data)
+    print(f"First part result: {result1}")
 
     mid = time.perf_counter()
     
-    print(f"Second part result: {part2(data)}")
+    print(f"Second part result: {part2(data, data1)}")
 
     end = time.perf_counter()
 

@@ -28,22 +28,10 @@ def part1(data):
     parts_list = list(parts.items())
     sorted_list = sorted(parts_list, key=lambda x: -x[1])
 
-    return sorted_list[0][0] * sorted_list[1][0] * sorted_list[2][0]
+    return sorted_list, sorted_list[0][0] * sorted_list[1][0] * sorted_list[2][0]
 
-def part2(data):
-    parts = {}
-    
-    for part in data:
-        if part in parts:
-            parts[part] += 1
-    
-        else:
-            parts[part] = 1
-    
-    parts_list = list(parts.items())
-    sorted_list = sorted(parts_list, key=lambda x: -x[1])
-    
-    return sorted_list[-1][0] * sorted_list[-2][0] * sorted_list[-3][0]
+def part2(data, data1):
+    return data1[-1][0] * data1[-2][0] * data1[-3][0]
 
 # -----------------------------------------------------------------------------------------
 
@@ -63,11 +51,12 @@ if __name__ == "__main__":
 
     start = time.perf_counter()
 
-    print(f"First part result: {part1(data)}")
+    data1, result1 = part1(data)
+    print(f"First part result: {result1}")
 
     mid = time.perf_counter()
     
-    print(f"Second part result: {part2(data)}")
+    print(f"Second part result: {part2(data, data1)}")
 
     end = time.perf_counter()
 
