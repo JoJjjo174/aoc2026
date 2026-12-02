@@ -37,7 +37,6 @@ def process_data(data):
 
 def part1(data):
 
-    colours = "roygbv"
     total_distance = 0
 
     for i in range(1, len(data)):
@@ -51,7 +50,36 @@ def part1(data):
     return data, total_distance
 
 def part2(data, data1):
-    return None
+
+    available_colours = {}
+
+    for colour in data[1:]:
+        if colour in available_colours:
+            available_colours[colour] += 1
+        else:
+            available_colours[colour] = 1
+
+    total_length = 0
+    path = [data[0]]
+    for i in range(len(data)-1):
+        current = path[-1]
+
+        possibilities = {}
+        for possible in available_colours.keys():
+            possibilities[possible] = calculate_distance(current, possible)
+
+        pos_list = list(possibilities.items())
+        sorted_list = sorted(pos_list, key=lambda x: -x[1])
+        best = sorted_list[0]
+
+        available_colours[best[0]] -= 1
+        if available_colours[best[0]] == 0:
+            available_colours.pop(best[0])
+
+        path.append(best[0])
+        total_length += best[1]
+    
+    return total_length
 
 # -----------------------------------------------------------------------------------------
 
