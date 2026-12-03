@@ -48,12 +48,67 @@ def part1(data):
                             found_squares[left_upper] = [right_down]
                             found_squares_amount += 1
 
-    return data, found_squares_amount
+    return (found_squares, found_squares_amount), found_squares_amount
 
 
 
 def part2(data, data1):
-    return None
+    #found_squares = data1[0]
+    #found_squares_amount = data1[1]
+
+    found = []
+    found_amount = 0
+
+    for x in range(len(data)):
+        for y in range(len(data[0])):
+            for x2 in range(len(data)):
+                for y2 in range(len(data[0])):
+                    if data[x][y] == 0 or data[x2][y2] == 0 or y == y2 or x == x2 or y2 < y:
+                        continue
+
+                    dx = abs(x-x2)
+                    dy = abs(y-y2)
+
+                    if x2 > x:
+                        x3 = x-dy
+                        y3 = y+dx
+                        if x3 >= len(data) or y3 >= len(data[0]) or x3 < 0 or y3 < 0:
+                            continue
+                        if data[x3][y3] != 1:
+                            continue
+
+                        x4 = x2 - dy
+                        y4 = y2 + dx
+                        if x4 >= len(data) or y4 >= len(data[0]) or x4 < 0 or y4 < 0:
+                            continue
+                        if data[x4][y4] != 1:
+                            continue
+
+                    else:
+                        x3 = x+dy
+                        y3 = y+dx
+                        if x3 >= len(data) or y3 >= len(data[0]) or x3 < 0 or y3 < 0:
+                            continue
+                        if data[x3][y3] != 1:
+                            continue
+
+                        x4 = x2 + dy
+                        y4 = y2 + dx
+                        if x4 >= len(data) or y4 >= len(data[0]) or x4 < 0 or y4 < 0:
+                            continue
+                        if data[x4][y4] != 1:
+                            continue
+
+                    found_square = [(x,y), (x2,y2), (x3,y3), (x4,y4)]
+                    found_square = sorted(found_square, key=lambda x: (x[0], x[1]))
+
+                    if found_square in found:
+                        continue
+
+                    found.append(found_square)
+                    found_amount += 1
+
+    return found_amount + data1[1]
 
 # -----------------------------------------------------------------------------------------
 
