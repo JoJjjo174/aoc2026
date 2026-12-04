@@ -49,7 +49,9 @@ def part1(data):
     return data, total_instructions
 
 def part2(data, data1):
-    return None
+    long_data = "".join(data)
+    _, result = part1([long_data,])
+    return result
 
 # -----------------------------------------------------------------------------------------
 
