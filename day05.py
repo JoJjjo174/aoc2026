@@ -3,8 +3,11 @@ import sys
 import math
 import csv
 from functools import lru_cache
+import sys
 
 import tools
+
+sys.setrecursionlimit(10000)
 
 DAY = 5
 TEST_DATA = False
@@ -85,7 +88,22 @@ def part1(data):
     return data, sum(found_values)
 
 def part2(data, data1):
-    return None
+    found_values = set()
+
+    def iterate(number:Number):
+        found_values.add(number.number)
+        
+        for instruction in data:
+            number_copy = Number(number.number)
+            number_copy.apply_instruction(instruction)
+            if number_copy.number > 9999 or number_copy.number in found_values:
+                continue
+            iterate(number_copy)
+        
+    init_number = Number(0)
+    iterate(init_number)
+
+    return sum(found_values)
 
 # -----------------------------------------------------------------------------------------
 
