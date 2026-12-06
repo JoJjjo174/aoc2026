@@ -3,6 +3,7 @@ import sys
 import math
 import csv
 from functools import lru_cache
+import networkx as nx
 
 import tools
 
@@ -30,12 +31,11 @@ def process_data(data):
 def part1(data):
     # not 1460
     # not 1099
-    nodes = data[0]
-    edges = data[1]
+    nodes = data[0].copy()
+    edges = data[1].copy()
 
     while True:
         nodes_copy = nodes.copy()
-        print(f"{len(nodes_copy)} remaining\r")
         outer_layer = []
         for node in nodes_copy:
             connections = 0
@@ -60,7 +60,50 @@ def part1(data):
     return data, list(nodes)[0]
 
 def part2(data, data1):
-    return None
+    nodes = data[0]
+    edges = data[1]
+
+    pos1 = (47, 30)
+    pos2 = (29, 59)
+    pos3 = (56, 35)
+
+    tpos1 = (11,20)
+    tpos2 = (10,22)
+    tpos3 = (12,20)
+
+    anchors = [pos1, pos2, pos3]
+
+    g = nx.Graph()
+    g.add_nodes_from(nodes)
+    g.add_edges_from(edges)
+    distances = nx.single_source_dijkstra_path_length(g, source=2026)
+
+    possible_coordinates = []
+    for i in range(3):
+        pos = anchors[i]
+        anchor_id = i+1
+
+        new_possible_coordinates = []
+        for j in range(distances[anchor_id]+1):
+            dx = distances[anchor_id] - j
+            dy = j
+            new_possible_coordinates.append((pos[0]+dx, pos[1]+dy))
+            new_possible_coordinates.append((pos[0]+dx, pos[1]-dy))
+            new_possible_coordinates.append((pos[0]-dx, pos[1]+dy))
+            new_possible_coordinates.append((pos[0]-dx, pos[1]-dy))
+
+        if len(possible_coordinates) == 0:
+            possible_coordinates = new_possible_coordinates
+
+        else:
+            possible_coordinates_copy = possible_coordinates.copy()
+            for coord in possible_coordinates_copy:
+                if coord not in new_possible_coordinates:
+                    possible_coordinates.remove(coord)
+
+    print(possible_coordinates)
+
+    return possible_coordinates[0]
 
 # -----------------------------------------------------------------------------------------
 
