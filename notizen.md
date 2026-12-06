@@ -25,3 +25,12 @@ def square(n):
 `pip install z3-solve`
 
 Schaue Advent of Code 2025 Tag 10 Lösung
+
+# Recursion Limit verändern
+
+```python
+import sys
+
+sys.setrecursionlimit(10000)
+```
+
