@@ -71,39 +71,50 @@ def part2(data, data1):
     tpos2 = (10,22)
     tpos3 = (12,20)
 
-    anchors = [pos1, pos2, pos3]
+    anchors = [(1, pos1), (2, pos2), (3, pos3)]
 
     g = nx.Graph()
     g.add_nodes_from(nodes)
     g.add_edges_from(edges)
-    distances = nx.single_source_dijkstra_path_length(g, source=2026)
 
-    possible_coordinates = []
-    for i in range(3):
-        pos = anchors[i]
-        anchor_id = i+1
+    def calculate_possible_coordinates(light_id):
+        distances = nx.single_source_dijkstra_path_length(g, source=light_id)
 
-        new_possible_coordinates = []
-        for j in range(distances[anchor_id]+1):
-            dx = distances[anchor_id] - j
-            dy = j
-            new_possible_coordinates.append((pos[0]+dx, pos[1]+dy))
-            new_possible_coordinates.append((pos[0]+dx, pos[1]-dy))
-            new_possible_coordinates.append((pos[0]-dx, pos[1]+dy))
-            new_possible_coordinates.append((pos[0]-dx, pos[1]-dy))
+        possible_coordinates = []
+        for anchor in anchors:
+            pos = anchor[1]
+            anchor_id = anchor[0]
 
-        if len(possible_coordinates) == 0:
-            possible_coordinates = new_possible_coordinates
+            new_possible_coordinates = []
+            for j in range(distances[anchor_id]+1):
+                dx = distances[anchor_id] - j
+                dy = j
+                new_possible_coordinates.append((pos[0]+dx, pos[1]+dy))
+                new_possible_coordinates.append((pos[0]+dx, pos[1]-dy))
+                new_possible_coordinates.append((pos[0]-dx, pos[1]+dy))
+                new_possible_coordinates.append((pos[0]-dx, pos[1]-dy))
 
-        else:
-            possible_coordinates_copy = possible_coordinates.copy()
-            for coord in possible_coordinates_copy:
-                if coord not in new_possible_coordinates:
-                    possible_coordinates.remove(coord)
+            if len(possible_coordinates) == 0:
+                possible_coordinates = new_possible_coordinates
 
-    print(possible_coordinates)
+            else:
+                for coord in possible_coordinates.copy():
+                    if coord not in new_possible_coordinates:
+                        possible_coordinates.remove(coord)
 
-    return possible_coordinates[0]
+                if len(possible_coordinates) == 1:
+                    return possible_coordinates
+
+        return possible_coordinates
+
+    # mehr zufällige bezugspunkte berechnen weil 3 nicht ausrecichen
+    for i in range(3,100):
+        coords = calculate_possible_coordinates(i)
+        if len(coords) == 1:
+            anchors.append((i, coords[0]))
+
+    # not 40,38
+    return calculate_possible_coordinates(2026)[0]
 
 # -----------------------------------------------------------------------------------------
 
