@@ -31,7 +31,21 @@ def part1(data):
     return data, pattern[start-1:start+length-1]
 
 def part2(data, data1):
-    return None
+    seed, start, length = data
+    start += 100000000000000
+
+    n = 1
+    pattern_length = len(seed)
+    while pattern_length < start+length:
+        pattern_length += n
+        n += 1
+
+    n -= 1
+    relevant_part = part1((seed, n, n))[1]
+    reversed_relevant_part = relevant_part[::-1]
+    offset = pattern_length-n
+
+    return reversed_relevant_part[start-1-offset:start+length-1-offset]
 
 # -----------------------------------------------------------------------------------------
 
