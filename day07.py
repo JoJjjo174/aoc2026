@@ -13,6 +13,9 @@ TEST_DATA = False
 
 # -----------------------------------------------------------------------------------------
 
+instructions = {}
+instructions_list = []
+
 def sym_max(vs):
   # https://stackoverflow.com/questions/68531787/z3py-symbolic-expressions-cannot-be-cast-to-concrete-boolean-values
   m = vs[0]
@@ -27,6 +30,19 @@ def sym_min(vs):
     m = If(v < m, v, m)
   return m
 
+def equals_instruction(in1, in2):
+    if type(in1) != type(in2):
+        return False
+
+    if isinstance(in1, Instruction_At):
+        return in1.waypoint == in2.waypoint and in1.location == in2.location
+    elif isinstance(in1, Instruction_Add):
+        return in1.waypoint == in2.waypoint and in1.from_waypoint == in2.from_waypoint and in1.vector == in2.vector
+    elif isinstance(in1, Instruction_Between):
+        return in1.waypoint == in2.waypoint and in1.reference1 == in2.reference1 and in1.reference2 == in2.reference2
+
+    return False
+
 class Instruction_At():
     def __init__(self, waypoint, location):
         self.waypoint = waypoint
@@ -39,6 +55,9 @@ class Instruction_At():
         wp_x, wp_y = wp_coords
         constraints = [wp_x == self.location[0], wp_y == self.location[1]]
         return constraints
+
+    def reform(self, variable):
+        return self
 
     @staticmethod
     def parse(str):
@@ -61,6 +80,12 @@ class Instruction_Add():
 
     def get_waypoints(self):
         return [self.waypoint, self.from_waypoint]
+
+    def reform(self, variable):
+        if variable == self.waypoint:
+            return self
+
+        return Instruction_Add(self.from_waypoint, (-self.vector[0], -self.vector[1]), self.waypoint)
 
     def generate_constraints(self, wp_coords, from_coords):
         wp_x, wp_y = wp_coords
@@ -102,6 +127,26 @@ class Instruction_Between():
         constraints = [wp_x==middle_x, wp_y==middle_y]
         return constraints
 
+    def reform(self, variable):
+        if variable == self.waypoint:
+            return self
+
+        other_variable = self.reference1 if variable == self.reference2 else self.reference2
+
+        self_coords = find_coordinates(self.waypoint)
+        if self_coords == None:
+            return None
+        self_x, self_y = self_coords
+
+        other_coords = find_coordinates(other_variable)
+        if other_coords == None:
+            return None
+        other_x, other_y = other_coords
+
+        x = other_x - self_x
+        y = other_y - self_y
+
+        return Instruction_Add(variable, (-x, -y), self.waypoint)
 
     @staticmethod
     def parse(str):
@@ -115,8 +160,7 @@ class Instruction_Between():
         return Instruction_Between(waypoint, reference1, reference2)
 
 def process_data(data):
-    all_instructions = []
-    data_dict = {}
+    global instructions, instructions_list
 
 
     for line in data:
@@ -131,12 +175,12 @@ def process_data(data):
             print(line)
             continue
 
-        all_instructions.append(instruction)
-        data_dict[instruction.waypoint] = instruction
+        instructions_list.append(instruction)
+        instructions[instruction.waypoint] = instruction
 
-    return data_dict, all_instructions
+    return instructions, instructions_list
 
-def find_coordinates(waypoint, instructions):
+def find_coordinates(waypoint):
     if waypoint not in instructions:
         return None
     instruction = instructions[waypoint]
@@ -145,16 +189,16 @@ def find_coordinates(waypoint, instructions):
         return instruction.location
 
     elif isinstance(instruction, Instruction_Add):
-        reference_waypoint = find_coordinates(instruction.from_waypoint, instructions)
+        reference_waypoint = find_coordinates(instruction.from_waypoint)
         if reference_waypoint == None:
             return None
         return (reference_waypoint[0]+instruction.vector[0], reference_waypoint[1]+instruction.vector[1])
 
     elif isinstance(instruction, Instruction_Between):
-        reference1 = find_coordinates(instruction.reference1, instructions)
+        reference1 = find_coordinates(instruction.reference1)
         if reference1 == None:
             return None
-        reference2 = find_coordinates(instruction.reference2, instructions)
+        reference2 = find_coordinates(instruction.reference2)
         if reference2 == None:
             return None
         middle_x = int(min(reference1[0], reference2[0]) + abs(reference1[0] - reference2[0])/2)
@@ -164,10 +208,32 @@ def find_coordinates(waypoint, instructions):
 
 def part1(data):
     instructions, _ = data
-    return data, find_coordinates("SHOVEL", instructions)
+    return data, find_coordinates("SHOVEL")
 
 def part2(data, data1):
     instructions, instructions_list = data
+
+    #print(find_coordinates("CM", instructions))
+    #print(find_coordinates("HFMTW", instructions))
+
+    #found = []
+
+    #def find_unclear(point):
+    #    if point in instructions:
+    #        return
+
+    #return None
+    
+    # HFMTW is between X and CM
+    # HFMTW is between RDJ and CM
+    # RDJ is -1,-262 from FTH
+
+    # VSPWBT is between FTH and DFGK
+    # RRP is -1,-262 from FTH
+
+    # RRP is between NGNMKJ and WRTHRV
+
+
 
     #HFMTW is between RDJ and CM
 
@@ -201,7 +267,7 @@ def part2(data, data1):
         variables[waypoint] = (Int(f"{waypoint}_x"), Int(f"{waypoint}_y"))
         solver.add([variables[waypoint][0]>=0, variables[waypoint][1]>=0])
 
-        result = find_coordinates(waypoint, instructions)
+        result = find_coordinates(waypoint)
         if result != None:
             calculated_waypoints.add(waypoint)
             solver.add([variables[waypoint][0]==result[0], variables[waypoint][1]==result[1]])
@@ -229,6 +295,8 @@ def part2(data, data1):
     model = solver.model()
 
     # NOT 17128,19002
+    # 17119 18980
+    # 17110 18978
     print(model[variables["X"][0]], model[variables["X"][1]])
     
 
