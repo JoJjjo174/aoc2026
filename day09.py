@@ -112,7 +112,12 @@ def get_possible_tiles(neighbours):
         ("left", "up"): "J", ("up", "left"): "J",
     }
 
-    if neighbour_visitibilities.count(1) == 2:
+    ones = neighbour_visitibilities.count(1)
+
+    if ones > 2:
+        return []
+
+    if ones == 2:
         directions = []
         for i in neighbours:
             if neighbours[i] == 1:
@@ -120,7 +125,7 @@ def get_possible_tiles(neighbours):
 
         return [tiles[tuple(directions)]]
 
-    else:
+    elif ones == 1:
         from_direction = None
         other_directions = []
 
@@ -134,6 +139,44 @@ def get_possible_tiles(neighbours):
             possible.append(tiles[(from_direction, other_direction)])
 
         return possible
+
+    else:
+        zeroes = neighbour_visitibilities.count(0)
+        if zeroes < 2:
+            return []
+
+        elif zeroes == 2:
+            directions = []
+            for i in neighbours:
+                if neighbours[i] == 0:
+                    directions.append(i)
+
+            return [tiles[tuple(directions)]]
+
+        elif zeroes == 3:
+            anchor = None
+            other_directions = []
+            for i in neighbours:
+                if neighbours[i] == 0 and anchor == None:
+                    anchor = i
+                elif neighbours[i] == 0:
+                    other_directions.append(i)
+
+            possible = []
+            for dir in other_directions:
+                possible.append(tiles[(anchor, dir)])
+
+            return possible
+
+
+        elif zeroes == 4:
+            return ["-", "|", "F", "7", "L", "J"]
+
+
+        
+        
+
+    
 
 def calculate_grid_hash(grid):
     times = {
@@ -201,43 +244,24 @@ def part1(data: Grid):
 
 def part2(data, grid):
 
-    def find(x, y, come_from, grid:Grid, visited:set):
-        if (x,y) in visited:
-            return False
-        visited.add((x,y))
-        next_tile = {
-            ("|", "up"): (0,1,"up"), ("F", "right"): (0,1,"up"), ("7", "left"): (0,1,"up"),
-            ("|", "down"): (0,-1,"down"), ("L", "right"): (0,-1,"down"), ("J", "left"): (0,-1,"down"),
-            ("-", "left"): (1,0,"left"), ("L", "up"): (1,0,"left"), ("F", "down"): (1,0,"left"),
-            ("-", "right"): (-1,0,"right"), ("J", "up"): (-1,0,"right"), ("7", "down"): (-1,0,"right")
-        }
-        current_tile = grid.get(x, y)
-        if current_tile != ".":
-            dx, dy, new_come_from = next_tile[(current_tile, come_from)]
-            nx = x+dx
-            ny = y+dy
-            return find(nx, ny, new_come_from, grid, visited.copy())
+    def fill_hole(grid:Grid, hole:list):
+        if len(hole) == 0:
+            return [grid]
+        
+        x, y = hole.pop()
 
         neighbours = grid.get_neighbours(x, y)
-        possible_tiles = get_possible_tiles(neighbours)
+        possible_shapes = get_possible_tiles(neighbours)
 
-        if len(possible_tiles) == 0:
-            return False
-
-        for shape in possible_tiles:
+        results = []
+        for shape in possible_shapes:
             grid_copy = grid.copy()
             grid_copy.set(x, y, shape)
-            if not "." in grid_copy.grid:
-                return grid_copy
+            result = fill_hole(grid_copy, hole.copy())
+            if result != None:
+                results += result
 
-            dx, dy, new_come_from = next_tile[(shape, come_from)]
-            nx = x+dx
-            ny = y+dy
-            result = find(nx, ny, new_come_from, grid_copy, visited.copy())
-            if result != False:
-                return result
-
-        return False
+        return results
 
     reversed_directions = {
         "left": "right",
@@ -246,40 +270,66 @@ def part2(data, grid):
         "down": "up"
     }
 
-    print(grid.grid.count("."))
+    #start_direction = None
+    #start = None
+    #found = False
+    #for x in range(grid.width):
+    #    for y in range(grid.height):
+    #        if grid.get(x, y) not in [".", "#"]:
+    #            neighbours = grid.get_neighbours(x, y)
+    #            for direction in neighbours:
+    #                if neighbours[direction] == 1 or neighbours[direction] == 0:
+    #                    start_direction = reversed_directions[direction]
+    #                    match direction:
+    #                        case "right":
+    #                            start = (x+1, y)
+    #                        case "left":
+    #                            start = (x-1, y)
+    #                        case "up":
+    #                            start = (x, y-1)
+    #                        case "down":
+    #                            start = (x, y+1)    
+    #                    found = True
+    #                    break
+    #
+    #                if found:
+    #                    break
+    #
+    #    if found:
+    #        break
 
-    start_direction = None
-    start = None
-    found = False
+
     for x in range(grid.width):
         for y in range(grid.height):
-            if grid.get(x, y) not in [".", "#"]:
-                neighbours = grid.get_neighbours(x, y)
-                for direction in neighbours:
-                    if neighbours[direction] == 1 or neighbours[direction] == 0:
-                        start_direction = reversed_directions[direction]
-                        match direction:
-                            case "right":
-                                start = (x+1, y)
-                            case "left":
-                                start = (x-1, y)
-                            case "up":
-                                start = (x, y-1)
-                            case "down":
-                                start = (x, y+1)    
-                        found = True
-                        break
+            if grid.get(x,y) == ".":
+                discovered = []
+                def find_hole_points(x,y):
+                    if grid.get(x, y) != ".":
+                        return
+                    discovered.append((x,y))
+                        
+                    for direction in [(0,1), (0,-1), (1,0), (-1,0)]:
+                        nx = x + direction[0]
+                        ny = y + direction[1]
+                
+                        if nx < 0 or ny < 0 or nx >= grid.width or ny >= grid.height or (nx, ny) in discovered:
+                            continue
 
-                    if found:
-                        break
+                        find_hole_points(nx, ny)
 
-        if found:
-            break
+                find_hole_points(x, y)
+                print(len(discovered))
+                possible_grids = fill_hole(grid, discovered.copy())
+                #print(f"Möglichkeiten: {len(possible_grids)}")
+                if len(possible_grids) == 0:
+                    print("AAAAAA")
+                    continue
+                grid = possible_grids[0]
+                print(f"{grid.grid.count('.')} remaining")
 
+    print(grid)
 
-    result = find(start[0], start[1], start_direction, grid, set())
-    
-    return calculate_grid_hash(result)
+    return calculate_grid_hash(grid)
 
 # -----------------------------------------------------------------------------------------
 
