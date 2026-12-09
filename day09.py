@@ -3,8 +3,12 @@ import sys
 import math
 import csv
 from functools import lru_cache
+import textwrap
+import sys
 
 import tools
+
+sys.setrecursionlimit(100000)
 
 DAY = 9
 TEST_DATA = False
@@ -16,6 +20,20 @@ class Grid():
         self.width = width
         self.height = height
         self.grid = ["." for _ in range(width*height)]
+
+    def __str__(self):
+        string = ""
+        for i, char in enumerate(self.grid):
+            string+=char
+            if (i+1) % self.width == 0:
+                string+="\n"
+
+        return string
+
+    def copy(self):
+        copy_grid = Grid(self.width, self.height)
+        copy_grid.grid = self.grid.copy()
+        return copy_grid
 
     def set(self, x, y, shape):
         index = x+self.width*y
@@ -80,6 +98,66 @@ def process_data(data):
 
     return grid
 
+def get_possible_tiles(neighbours):
+    possible = []
+
+    neighbour_visitibilities = list(neighbours.values())
+
+    tiles = {
+        ("right", "left"): "-", ("left", "right"): "-",
+        ("up", "down"): "|", ("down", "up"): "|",
+        ("right", "down"): "F", ("down", "right"): "F",
+        ("left", "down"): "7", ("down", "left"): "7",
+        ("right", "up"): "L", ("up", "right"): "L",
+        ("left", "up"): "J", ("up", "left"): "J",
+    }
+
+    if neighbour_visitibilities.count(1) == 2:
+        directions = []
+        for i in neighbours:
+            if neighbours[i] == 1:
+                directions.append(i)
+
+        return [tiles[tuple(directions)]]
+
+    else:
+        from_direction = None
+        other_directions = []
+
+        for i in neighbours:
+            if neighbours[i] == 1:
+                from_direction = i
+            elif neighbours[i] == 0:
+                other_directions.append(i)
+
+        for other_direction in other_directions:
+            possible.append(tiles[(from_direction, other_direction)])
+
+        return possible
+
+def calculate_grid_hash(grid):
+    times = {
+        "|": 2,
+        "-": 3,
+        "F": 5,
+        "7": 7,
+        "L": 11,
+        "J": 13
+    }
+
+    total = 0
+    for x in range(grid.width):
+        for y in range(grid.height):
+            tile = grid.get(x, y)
+            if tile  in [".", "#"]:
+                continue
+
+            position_factor = 1 + y + 1000*x
+            time = times[tile]
+            total += time*position_factor
+
+    return total
+
 def part1(data: Grid):
 
     changed = 0
@@ -119,30 +197,89 @@ def part1(data: Grid):
         if changed == 0:
             break
 
-    times = {
-        "|": 2,
-        "-": 3,
-        "F": 5,
-        "7": 7,
-        "L": 11,
-        "J": 13
+    return data, calculate_grid_hash(data)
+
+def part2(data, grid):
+
+    def find(x, y, come_from, grid:Grid, visited:set):
+        if (x,y) in visited:
+            return False
+        visited.add((x,y))
+        next_tile = {
+            ("|", "up"): (0,1,"up"), ("F", "right"): (0,1,"up"), ("7", "left"): (0,1,"up"),
+            ("|", "down"): (0,-1,"down"), ("L", "right"): (0,-1,"down"), ("J", "left"): (0,-1,"down"),
+            ("-", "left"): (1,0,"left"), ("L", "up"): (1,0,"left"), ("F", "down"): (1,0,"left"),
+            ("-", "right"): (-1,0,"right"), ("J", "up"): (-1,0,"right"), ("7", "down"): (-1,0,"right")
+        }
+        current_tile = grid.get(x, y)
+        if current_tile != ".":
+            dx, dy, new_come_from = next_tile[(current_tile, come_from)]
+            nx = x+dx
+            ny = y+dy
+            return find(nx, ny, new_come_from, grid, visited.copy())
+
+        neighbours = grid.get_neighbours(x, y)
+        possible_tiles = get_possible_tiles(neighbours)
+
+        if len(possible_tiles) == 0:
+            return False
+
+        for shape in possible_tiles:
+            grid_copy = grid.copy()
+            grid_copy.set(x, y, shape)
+            if not "." in grid_copy.grid:
+                return grid_copy
+
+            dx, dy, new_come_from = next_tile[(shape, come_from)]
+            nx = x+dx
+            ny = y+dy
+            result = find(nx, ny, new_come_from, grid_copy, visited.copy())
+            if result != False:
+                return result
+
+        return False
+
+    reversed_directions = {
+        "left": "right",
+        "right": "left",
+        "up": "down",
+        "down": "up"
     }
 
-    total = 0
-    for x in range(data.width):
-        for y in range(data.height):
-            tile = data.get(x, y)
-            if tile  in [".", "#"]:
-                continue
+    print(grid.grid.count("."))
 
-            position_factor = 1 + y + 1000*x
-            time = times[tile]
-            total += time*position_factor
+    start_direction = None
+    start = None
+    found = False
+    for x in range(grid.width):
+        for y in range(grid.height):
+            if grid.get(x, y) not in [".", "#"]:
+                neighbours = grid.get_neighbours(x, y)
+                for direction in neighbours:
+                    if neighbours[direction] == 1 or neighbours[direction] == 0:
+                        start_direction = reversed_directions[direction]
+                        match direction:
+                            case "right":
+                                start = (x+1, y)
+                            case "left":
+                                start = (x-1, y)
+                            case "up":
+                                start = (x, y-1)
+                            case "down":
+                                start = (x, y+1)    
+                        found = True
+                        break
 
-    return data, total
+                    if found:
+                        break
 
-def part2(data, data1):
-    return None
+        if found:
+            break
+
+
+    result = find(start[0], start[1], start_direction, grid, set())
+    
+    return calculate_grid_hash(result)
 
 # -----------------------------------------------------------------------------------------
 
