@@ -6,6 +6,8 @@ from functools import lru_cache
 from PIL import Image, ImageDraw
 from z3 import Int, Solver, If, sat
 
+sys.setrecursionlimit(100000)
+
 import tools
 
 DAY = 7
@@ -15,6 +17,7 @@ TEST_DATA = False
 
 instructions = {}
 instructions_list = []
+point_locations = {}
 
 def sym_max(vs):
   # https://stackoverflow.com/questions/68531787/z3py-symbolic-expressions-cannot-be-cast-to-concrete-boolean-values
@@ -30,23 +33,22 @@ def sym_min(vs):
     m = If(v < m, v, m)
   return m
 
-def equals_instruction(in1, in2):
-    if type(in1) != type(in2):
-        return False
-
-    if isinstance(in1, Instruction_At):
-        return in1.waypoint == in2.waypoint and in1.location == in2.location
-    elif isinstance(in1, Instruction_Add):
-        return in1.waypoint == in2.waypoint and in1.from_waypoint == in2.from_waypoint and in1.vector == in2.vector
-    elif isinstance(in1, Instruction_Between):
-        return in1.waypoint == in2.waypoint and in1.reference1 == in2.reference1 and in1.reference2 == in2.reference2
-
-    return False
-
 class Instruction_At():
     def __init__(self, waypoint, location):
         self.waypoint = waypoint
         self.location = location
+
+    def __eq__(self, value):
+        if not isinstance(value, Instruction_At):
+            return False
+
+        return value.waypoint == self.waypoint and value.location == self.location
+
+    def __str__(self):
+        return f"{self.waypoint} is at {self.location[0]},{self.location[1]}"
+
+    def __hash__(self):
+        return hash(self.__str__)
 
     def get_waypoints(self):
         return [self.waypoint]
@@ -57,7 +59,10 @@ class Instruction_At():
         return constraints
 
     def reform(self, variable):
-        return self
+        return [self]
+
+    def execute(self, visited=[]):
+        return self.location
 
     @staticmethod
     def parse(str):
@@ -78,14 +83,59 @@ class Instruction_Add():
         self.vector = vector
         self.from_waypoint = from_waypoint
 
+    def __str__(self):
+        return f"{self.waypoint} is {self.vector[0]},{self.vector[1]} from {self.from_waypoint}"
+    
+    def __hash__(self):
+        return hash(self.__str__)
+
+    def __eq__(self, value):
+        if not isinstance(value, Instruction_Add):
+            return False
+
+        return value.waypoint == self.waypoint and value.vector == self.vector and value.from_waypoint == self.from_waypoint
+
     def get_waypoints(self):
         return [self.waypoint, self.from_waypoint]
 
     def reform(self, variable):
         if variable == self.waypoint:
-            return self
+            return [self]
 
-        return Instruction_Add(self.from_waypoint, (-self.vector[0], -self.vector[1]), self.waypoint)
+        return [Instruction_Add(self.from_waypoint, (-self.vector[0], -self.vector[1]), self.waypoint)]
+
+    @lru_cache(maxsize=1024)
+    def execute(self, visited=[]):
+        visited = list(visited)
+        visited.append(self)
+        if self.from_waypoint not in point_locations:
+            relevant_instructions = []
+            for instruction in instructions_list:
+                if self.from_waypoint in instruction.get_waypoints():
+                    relevant_instructions.append(instruction)
+
+            for instruction in relevant_instructions:
+                reformed_instructions = instruction.reform(self.from_waypoint)
+                found = False
+                for reformed in reformed_instructions:
+                    if reformed in visited:
+                        continue
+
+                    result = reformed.execute(tuple(visited))
+                    if result != None:
+                        point_locations[self.from_waypoint] = result
+                        found = True
+                        break
+
+                if found:
+                    break
+
+            if not found:
+                return None
+        
+        from_x, from_y = point_locations[self.from_waypoint]
+
+        return (from_x+self.vector[0], from_y+self.vector[1])
 
     def generate_constraints(self, wp_coords, from_coords):
         wp_x, wp_y = wp_coords
@@ -113,6 +163,18 @@ class Instruction_Between():
         self.reference1 = reference1
         self.reference2 = reference2
 
+    def __str__(self):
+        return f"{self.waypoint} is between {self.reference1} and {self.reference2}"
+    
+    def __hash__(self):
+        return hash(self.__str__)
+
+    def __eq__(self, value):
+        if not isinstance(value, Instruction_Between):
+            return False
+
+        return value.waypoint == self.waypoint and value.reference1 == self.reference1 and value.reference2 == self.reference2
+
     def get_waypoints(self):
         return [self.waypoint, self.reference1, self.reference2]
 
@@ -129,24 +191,93 @@ class Instruction_Between():
 
     def reform(self, variable):
         if variable == self.waypoint:
-            return self
+            return [self]
 
         other_variable = self.reference1 if variable == self.reference2 else self.reference2
 
-        self_coords = find_coordinates(self.waypoint)
-        if self_coords == None:
-            return None
-        self_x, self_y = self_coords
+        possible_reforms = []
+        for anchor in [self.waypoint, other_variable]:
+            other_anchor = self.waypoint if anchor == other_variable else other_variable
 
-        other_coords = find_coordinates(other_variable)
-        if other_coords == None:
-            return None
-        other_x, other_y = other_coords
+            self_coords = find_coordinates(anchor)
+            if self_coords == None:
+                continue
+            self_x, self_y = self_coords
 
-        x = other_x - self_x
-        y = other_y - self_y
+            other_coords = find_coordinates(other_anchor)
+            if other_coords == None:
+                continue
+            other_x, other_y = other_coords
 
-        return Instruction_Add(variable, (-x, -y), self.waypoint)
+            x = other_x - self_x
+            y = other_y - self_y
+
+            possible_reforms.append(Instruction_Add(variable, (-x, -y), self.waypoint))
+
+        return possible_reforms
+
+    @lru_cache(maxsize=1024)
+    def execute(self, visited=[]):
+        visited = list(visited)
+        visited.append(self)
+        #if self.reference1 not in points or self.reference2 not in points:
+        #    return None
+        if self.reference1 not in point_locations:
+            relevant_instructions = []
+            for instruction in instructions_list:
+                if self.reference1 in instruction.get_waypoints():
+                    relevant_instructions.append(instruction)
+        
+            for instruction in relevant_instructions:
+                reformed_instructions = instruction.reform(self.reference1)
+                found = False
+                for reformed in reformed_instructions:
+                    if reformed in visited:
+                        continue
+
+                    result = reformed.execute(tuple(visited))
+                    if result != None:
+                        point_locations[self.reference1] = result
+                        found = True
+                        break
+        
+                if found:
+                    break
+        
+            if not found:
+                return None
+
+        if self.reference2 not in point_locations:
+            relevant_instructions = []
+            for instruction in instructions_list:
+                if self.reference2 in instruction.get_waypoints():
+                    relevant_instructions.append(instruction)
+                
+            for instruction in relevant_instructions:
+                reformed_instructions = instruction.reform(self.reference2)
+                found = False
+                for reformed in reformed_instructions:
+                    if reformed in visited:
+                        continue
+
+                    result = reformed.execute(tuple(visited))
+                    if result != None:
+                        point_locations[self.reference2] = result
+                        found = True
+                        break
+                
+                if found:
+                    break
+                
+            if not found:
+                return None
+
+        r1_x, r1_y = point_locations[self.reference1]
+        r2_x, r2_y = point_locations[self.reference2]
+        middle_x = min((r1_x, r2_x)) + abs(r1_x - r2_x)/2
+        middle_y = min((r1_y, r2_y)) + abs(r1_y - r2_y)/2
+
+        return (middle_x, middle_y)
 
     @staticmethod
     def parse(str):
@@ -181,6 +312,9 @@ def process_data(data):
     return instructions, instructions_list
 
 def find_coordinates(waypoint):
+    if waypoint in point_locations:
+        return point_locations[waypoint]
+    
     if waypoint not in instructions:
         return None
     instruction = instructions[waypoint]
@@ -211,139 +345,41 @@ def part1(data):
     return data, find_coordinates("SHOVEL")
 
 def part2(data, data1):
-    instructions, instructions_list = data
+    global point_locations
 
-    #print(find_coordinates("CM", instructions))
-    #print(find_coordinates("HFMTW", instructions))
+    unknown_points = set()
+    for instruction in instructions_list:
+        for point in instruction.get_waypoints():
+            unknown_points.add(point)
 
-    #found = []
+    while "X" in unknown_points:
+        print(len(unknown_points))
+        for point in unknown_points.copy():
+            location = find_coordinates(point)
+            if location != None:
+                point_locations[point] = location
+                unknown_points.remove(point)
+                continue
 
-    #def find_unclear(point):
-    #    if point in instructions:
-    #        return
+            relevant_instructions = []
+            for instruction in instructions_list:
+                if point in instruction.get_waypoints():
+                    relevant_instructions.append(instruction)
 
-    #return None
-    
-    # HFMTW is between X and CM
-    # HFMTW is between RDJ and CM
-    # RDJ is -1,-262 from FTH
+            for relevant_instruction in relevant_instructions:
+                reformed_instructions = relevant_instruction.reform(point)
 
-    # VSPWBT is between FTH and DFGK
-    # RRP is -1,-262 from FTH
-
-    # RRP is between NGNMKJ and WRTHRV
-
-
-
-    #HFMTW is between RDJ and CM
-
-
-    solver = Solver()
-
-    relevant_waypoints = set(["X"])
-    relevant_instructions = set()
-    relevant_waypoints_amount = len(relevant_waypoints)
-    while True:
-        for instruction in instructions_list:
-            add_instruction = False
-            for wp in instruction.get_waypoints():
-                if wp in relevant_waypoints:
-                    add_instruction = True
+                found_loc = False
+                for reformed in reformed_instructions:
+                    location = reformed.execute()
+                    if location != None:
+                        point_locations[point] = location
+                        unknown_points.remove(point)
+                        found_loc = True
+                        break
+                if found_loc:
                     break
 
-            if add_instruction:
-                relevant_instructions.add(instruction)
-                for wp in instruction.get_waypoints():
-                    relevant_waypoints.add(wp)
-
-        if relevant_waypoints_amount == len(relevant_waypoints):
-            break
-        relevant_waypoints_amount = len(relevant_waypoints)
-
-    variables = {}
-    calculated_waypoints = set()
-
-    for waypoint in relevant_waypoints:
-        variables[waypoint] = (Int(f"{waypoint}_x"), Int(f"{waypoint}_y"))
-        solver.add([variables[waypoint][0]>=0, variables[waypoint][1]>=0])
-
-        result = find_coordinates(waypoint)
-        if result != None:
-            calculated_waypoints.add(waypoint)
-            solver.add([variables[waypoint][0]==result[0], variables[waypoint][1]==result[1]])
-
-    for instruction in relevant_instructions:
-        useless = True
-        for wp in instruction.get_waypoints():
-            if wp not in calculated_waypoints:
-                useless = False
-                break
-
-        if useless:
-            continue
-
-        if isinstance(instruction, Instruction_Add):
-            solver.add(instruction.generate_constraints(variables[instruction.waypoint], variables[instruction.from_waypoint]))
-        elif isinstance(instruction, Instruction_At):
-            solver.add(instruction.generate_constraints(variables[instruction.waypoint]))
-        elif isinstance(instruction, Instruction_Between):
-            solver.add(instruction.generate_constraints(variables[instruction.waypoint], variables[instruction.reference1], variables[instruction.reference2]))
-
-    if solver.check() != sat:
-        return None
-
-    model = solver.model()
-
-    # NOT 17128,19002
-    # 17119 18980
-    # 17110 18978
-    print(model[variables["X"][0]], model[variables["X"][1]])
-    
-
-    """
-    if isinstance(x_instruction, Instruction_Between):
-        waypoint1 = find_coordinates(x_instruction.waypoint, instructions)
-        waypoint2 = find_coordinates(x_instruction.reference2, instructions)
-        print(waypoint1)
-        print(waypoint2)
-        x_diff = int((waypoint1[0] - waypoint2[0])*2)
-        y_diff = int((waypoint1[1] - waypoint2[1])*2)
-
-        x_location = (waypoint2[0]+x_diff, waypoint2[1]+y_diff)
-        return x_location
-    """
-
-    """
-    
-    min_y = float("inf")
-    min_x = float("inf")
-    max_y = -float("inf")
-    max_x = -float("inf")
-    for waypoint in all_coordinates:
-        min_x = min(all_coordinates[waypoint][0], min_x)
-        min_y = min(all_coordinates[waypoint][1], min_y)
-        max_x = max(all_coordinates[waypoint][0], max_x)
-        max_y = max(all_coordinates[waypoint][1], max_y)
-
-    x_span = 1 + max_x-min_x
-    y_span = 1 + max_y-min_y
-    img = Image.new(mode="RGB", size=(x_span, y_span))
-    draw = ImageDraw.Draw(img)
-    img.paste( (255,255,255), (0, 0, img.size[0], img.size[1]))
-    #pixel_map = img.load()
-
-    for waypoint in all_coordinates:
-        pixel_x = all_coordinates[waypoint][0] - min_x
-        pixel_y = all_coordinates[waypoint][1] - min_y
-        #pixel_map[pixel_x, pixel_y] = (255,0,0)
-        draw.ellipse(
-            xy=(pixel_x-3, pixel_y-3, pixel_x+3, pixel_y+3),
-            fill=(255, 0, 0),
-            outline=(255, 0, 0)
-        )
-
-    img.save("day07_visualization.png")
-    """
     
     return None
 
