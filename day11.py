@@ -3,7 +3,6 @@ import sys
 import math
 import csv
 from functools import lru_cache
-from z3 import Int, Solver, If, sat
 
 import tools
 
@@ -11,6 +10,61 @@ DAY = 11
 TEST_DATA = False
 
 # -----------------------------------------------------------------------------------------
+
+class BiggerRestriction():
+    def __init__(self, factor):
+        self.factor = factor
+
+    def allowed(self, value):
+        return value > self.factor
+
+class SmallerRestriction():
+    def __init__(self, factor):
+        self.factor = factor
+
+    def allowed(self, value):
+        return value < self.factor
+
+class AddInstruction():
+    def __init__(self, factor, restriction=None):
+        self.factor = factor
+        self.restriction = restriction
+
+    def get_possible_inputs(self, expected_output):
+        required_input = expected_output - self.factor
+        if self.restriction == None:
+            return [required_input]
+
+        possible_inputs = []
+
+        if self.restriction.allowed(required_input):
+            possible_inputs.append(required_input)
+
+        if not self.restriction.allowed(expected_output):
+            possible_inputs.append(expected_output)
+
+        return possible_inputs
+
+class SubtractInstruction():
+    def __init__(self, factor, restriction=None):
+        self.factor = factor
+        self.restriction = restriction
+
+    def get_possible_inputs(self, expected_output):
+        required_input = self.factor - expected_output
+        if self.restriction == None:
+            return [required_input]
+
+        possible_inputs = []
+
+        if self.restriction.allowed(required_input):
+            possible_inputs.append(required_input)
+
+        if not self.restriction.allowed(expected_output):
+            possible_inputs.append(expected_output)
+
+        return possible_inputs
+
 
 def process_data(data):
     return data
@@ -42,62 +96,43 @@ def part1(data):
     return data, accumulator
 
 def part2(data, data1):
+    data.reverse()
 
-    solver = Solver()
-
-    variables = [Int(f"var_{i}") for i in range(len(data)+1)]
-
-    for i, line in enumerate(data):
-        i += 1
+    instructions_reversed = []
+    for line in data:
         split_line = line.split()
 
-        instruction = None
         if "+" in split_line:
-            # acc = acc + 513
             factor = int(split_line[4])
-            instruction = variables[i] == variables[i-1] + factor
-
+            instruction = AddInstruction(factor)
         else:
-            # acc = 1538 - acc
             factor = int(split_line[2])
-            instruction = variables[i] == factor - variables[i-1]
-
-
+            instruction = SubtractInstruction(factor)
 
         if ">" in split_line:
-            # acc = 4773 - acc if acc > 2385
             factor = int(split_line[8])
-            solver.add(If(
-                variables[i-1] > factor,            # If
-                instruction,                        # Then
-                variables[i] == variables[i-1]      # Else
-            ))
-        
+            instruction.restriction = BiggerRestriction(factor)
+
         elif "<" in split_line:
-            # acc = 4765 - acc if acc < 2382
             factor = int(split_line[8])
-            solver.add(If(
-                variables[i-1] < factor,            # If
-                instruction,                        # Then
-                variables[i] == variables[i-1]      # Else
-            ))
+            instruction.restriction = SmallerRestriction(factor)
 
-        else:
-            solver.add(instruction)
+        instructions_reversed.append(instruction)
 
-    solver.add(variables[-1] == 2026)
+    numbers = set([2026])
+    for i, instruction in enumerate(instructions_reversed):
+        print(f"calculating layer {i+1}/{len(instructions_reversed)}, currently {len(numbers)} possible inputs", end="\r")
 
-    results = []
+        new_numbers = set()
 
-    while solver.check() == sat:
-        model = solver.model()
-        result = model[variables[0]]
-        solver.add(variables[0] != result)
+        for number in numbers:
+            new_numbers.update(instruction.get_possible_inputs(number))
 
-        results.append(result)
-        print(f"Found: {len(results)}", end="\r")
+        numbers = new_numbers
+    print()
 
-    return len(results)
+    # mindestens 40100
+    return len(numbers)
 
 # -----------------------------------------------------------------------------------------
 
