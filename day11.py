@@ -3,6 +3,7 @@ import sys
 import math
 import csv
 from functools import lru_cache
+from z3 import Int, Solver, If, sat
 
 import tools
 
@@ -41,7 +42,62 @@ def part1(data):
     return data, accumulator
 
 def part2(data, data1):
-    return None
+
+    solver = Solver()
+
+    variables = [Int(f"var_{i}") for i in range(len(data)+1)]
+
+    for i, line in enumerate(data):
+        i += 1
+        split_line = line.split()
+
+        instruction = None
+        if "+" in split_line:
+            # acc = acc + 513
+            factor = int(split_line[4])
+            instruction = variables[i] == variables[i-1] + factor
+
+        else:
+            # acc = 1538 - acc
+            factor = int(split_line[2])
+            instruction = variables[i] == factor - variables[i-1]
+
+
+
+        if ">" in split_line:
+            # acc = 4773 - acc if acc > 2385
+            factor = int(split_line[8])
+            solver.add(If(
+                variables[i-1] > factor,            # If
+                instruction,                        # Then
+                variables[i] == variables[i-1]      # Else
+            ))
+        
+        elif "<" in split_line:
+            # acc = 4765 - acc if acc < 2382
+            factor = int(split_line[8])
+            solver.add(If(
+                variables[i-1] < factor,            # If
+                instruction,                        # Then
+                variables[i] == variables[i-1]      # Else
+            ))
+
+        else:
+            solver.add(instruction)
+
+    solver.add(variables[-1] == 2026)
+
+    results = []
+
+    while solver.check() == sat:
+        model = solver.model()
+        result = model[variables[0]]
+        solver.add(variables[0] != result)
+
+        results.append(result)
+        print(f"Found: {len(results)}", end="\r")
+
+    return len(results)
 
 # -----------------------------------------------------------------------------------------
 
