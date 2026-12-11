@@ -119,20 +119,20 @@ def part2(data, data1):
 
         instructions_reversed.append(instruction)
 
-    numbers = set([2026])
-    for i, instruction in enumerate(instructions_reversed):
-        print(f"calculating layer {i+1}/{len(instructions_reversed)}, currently {len(numbers)} possible inputs", end="\r")
+    @lru_cache(maxsize=4096)
+    def explore(depth, number):
+        if depth == len(instructions_reversed):
+            return 1
 
-        new_numbers = set()
+        instruction = instructions_reversed[depth]
 
-        for number in numbers:
-            new_numbers.update(instruction.get_possible_inputs(number))
+        total_numbers = 0
+        for o_number in instruction.get_possible_inputs(number):
+            total_numbers += explore(depth+1, o_number)
 
-        numbers = new_numbers
-    print()
+        return total_numbers
 
-    # mindestens 40100
-    return len(numbers)
+    return explore(0, 2026)
 
 # -----------------------------------------------------------------------------------------
 
